@@ -1,0 +1,161 @@
+# Scans the published images for known vulnerabilities (SEC-0001), on a GitHub-hosted Linux runner, so the shared
+# Windows host isn't involved: zippy1981/windows-nano-gh-runner (2019, 2022, 2025) and
+# zippy1981/windows-nano-artifact-cache (2025). Adapted from zippy1981/windows-nano-baseimages' scan-images.yml. For
+# each tag:
+#
+#   1. Reads the image's labels and the zippy1981/nanoserver-base image it was built on (org.opencontainers.image.base.*),
+#      checks the image starts with that base's layers, and warns if that base tag has moved since (OP-0003 rebuilds).
+#   2. Catalogues the image straight from Docker Hub with Syft: .NET packages (the runner), Go modules (the docker CLI,
+#      caddy.exe) and the version resources of every .exe and .dll.
+#   3. Splits the SBOM by layer: what this repository adds (the layers after the base's) and what the base brings
+#      (nanoserver-base and Windows, which windows-nano-baseimages scans and a rebuild on a newer base fixes).
+#   4. Scans both with Grype. A vulnerability with a fix, high or critical, in what this repository adds fails the check
+#      and goes to code scanning; the base's findings are listed in the summary only.
+#
+# It reads the tags already published, not what a pull request builds, so on a pull request it only reports. Runs
+# weekly, by hand, and on every pull request (no path filters, so a green check means it ran).
+name: Scan images
+
+on:
+  schedule:
+    - cron: '23 9 * * 4'
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# bash -eo pipefail, so a failure inside a pipeline fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  SYFT_IMAGE: anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+
+jobs:
+  scan:
+    name: Scan ${{ matrix.image }}:${{ matrix.tag }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: windows-nano-gh-runner, tag: '2019', dockerfile: images/gh-runner/Dockerfile }
+          - { image: windows-nano-gh-runner, tag: '2022', dockerfile: images/gh-runner/Dockerfile }
+          - { image: windows-nano-gh-runner, tag: '2025', dockerfile: images/gh-runner/Dockerfile }
+          - { image: windows-nano-artifact-cache, tag: '2025', dockerfile: images/artifact-cache/Dockerfile }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Upload the findings to code scanning
+      security-events: write
+    env:
+      REPOSITORY: docker.io/zippy1981/${{ matrix.image }}
+      TAG: ${{ matrix.tag }}
+      NAME: ${{ matrix.image }}-${{ matrix.tag }}
+      DOCKERFILE: ${{ matrix.dockerfile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Pins the scan to one digest, so every later step looks at the same image even if the tag moves meanwhile
+      - name: Inspect the image and its base
+        id: image
+        run: |
+          digest=$(docker buildx imagetools inspect "${REPOSITORY}:${TAG}" --format '{{json .Manifest}}' | jq -r .digest)
+          ref="${REPOSITORY}@${digest}"
+          docker buildx imagetools inspect "${ref}" --format '{{json .Image}}' >"${RUNNER_TEMP}/config.json"
+          label() { jq -r --arg l "$1" '.config.Labels[$l] // empty' "${RUNNER_TEMP}/config.json"; }
+          base_name=$(label org.opencontainers.image.base.name)
+          base_digest=$(label org.opencontainers.image.base.digest)
+          [[ -n ${base_name} && ${base_digest} == sha256:* ]] || { echo "::error::${NAME} has no base.name and base.digest labels"; exit 1; }
+          base_repo=${base_name%:*}
+
+          # This repository's layers are the ones after the base's. Check the image really starts with them.
+          docker buildx imagetools inspect "${base_repo}@${base_digest}" --format '{{json .Image}}' >"${RUNNER_TEMP}/base.json"
+          jq -e --slurpfile b "${RUNNER_TEMP}/base.json" \
+            '.rootfs.diff_ids[:($b[0].rootfs.diff_ids | length)] == $b[0].rootfs.diff_ids' "${RUNNER_TEMP}/config.json" >/dev/null \
+            || { echo "::error::${NAME} does not start with the layers of its base ${base_name}@${base_digest}"; exit 1; }
+          base_n=$(jq '.rootfs.diff_ids | length' "${RUNNER_TEMP}/base.json")
+          jq -c --argjson from "${base_n}" '.rootfs.diff_ids[$from:]' "${RUNNER_TEMP}/config.json" >"${RUNNER_TEMP}/our-layers.json"
+
+          current=$(docker buildx imagetools inspect "${base_name}" --format '{{json .Manifest}}' | jq -r .digest)
+          {
+            echo "### ${NAME}"
+            echo
+            echo "- Image: \`${ref}\`, built $(label org.opencontainers.image.created) from $(label org.opencontainers.image.source) at $(label org.opencontainers.image.revision)"
+            echo "- Base: \`${base_name}@${base_digest}\`, plus $(jq length "${RUNNER_TEMP}/our-layers.json") layers from this repository"
+          } >>"${GITHUB_STEP_SUMMARY}"
+          if [[ ${current} == "${base_digest}" ]]; then
+            echo "- The base is the current \`${base_name}\`." >>"${GITHUB_STEP_SUMMARY}"
+          else
+            echo "::warning title=Stale base (${NAME})::Built on ${base_digest}; ${base_name} is now ${current}. A rebuild on the new base is due (OP-0003)."
+            echo "- **The base is out of date**: \`${base_name}\` is now \`${current}\`." >>"${GITHUB_STEP_SUMMARY}"
+          fi
+          echo "ref=${ref}" >>"${GITHUB_OUTPUT}"
+
+      - name: Catalogue the image with Syft
+        env:
+          REF: ${{ steps.image.outputs.ref }}
+        run: |
+          # Syft runs as the runner user and unpacks the image's layers into /tmp, which its image doesn't let that
+          # user write, so a host folder on the runner's disk stands in
+          mkdir -p sbom "${RUNNER_TEMP}/syft-tmp"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "${RUNNER_TEMP}/syft-tmp:/tmp" \
+            --volume "${PWD}/sbom:/out" \
+            "${SYFT_IMAGE}" "registry:${REF}" --platform windows/amd64 \
+            --output "cyclonedx-json=/out/${NAME}.cdx.json"
+          rm -rf "${RUNNER_TEMP}/syft-tmp"
+
+      # A component is this repository's if Syft found it in any of this repository's layers. Entries with no location
+      # are plain file listings, not packages, and are dropped.
+      - name: Split the SBOM by layer
+        run: |
+          split() {
+            jq --slurpfile ours "${RUNNER_TEMP}/our-layers.json" --argjson want "$1" '
+              def layers: .properties[]? | select(.name | test("^syft:location:[0-9]+:layerID$")) | .value;
+              .components |= map(select(any(layers; true) and (any(layers; . as $l | $ours[0] | any(. == $l)) == $want)))
+              | [.components[]."bom-ref"] as $refs
+              | .dependencies |= map(select(.ref as $r | $refs | index($r)))
+            ' "sbom/${NAME}.cdx.json" >"$2"
+          }
+          split true "sbom/${NAME}-added.cdx.json"
+          split false "sbom/${NAME}-base.cdx.json"
+          echo "- SBOM: $(jq '.components | length' "sbom/${NAME}-added.cdx.json") components from this repository, $(jq '.components | length' "sbom/${NAME}-base.cdx.json") from the base" >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Scan what this repository adds
+        env:
+          # It reads published tags, not what a pull request builds, so on a pull request it only reports
+          FAIL_ON: ${{ github.event_name == 'pull_request' && 'none' || 'high' }}
+        run: |
+          # shellcheck disable=SC2016 # a literal ${BASE_IMAGE}, as the Dockerfile writes it
+          line=$(grep -n '^FROM \${BASE_IMAGE}' "${DOCKERFILE}" | cut -d: -f1)
+          fail=()
+          if [[ ${FAIL_ON} != none ]]; then fail=(--fail-on "${FAIL_ON}"); fi
+          scripts/scan-sbom.sh --anchor "${DOCKERFILE}:${line}" --category "images/${NAME}" --config .grype.yaml \
+            --title "${NAME}: what this repository adds" "${fail[@]}" "sbom/${NAME}-added.cdx.json" "results/${NAME}.sarif"
+
+      # Informational, so it never fails the job, and its SARIF isn't uploaded
+      - name: Scan the base's files
+        run: |
+          scripts/scan-sbom.sh --title "${NAME}: the base's files (nanoserver-base and Windows; fixed by a rebuild on a newer base)" \
+            "sbom/${NAME}-base.cdx.json" "${RUNNER_TEMP}/base/${NAME}.sarif"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && hashFiles('sbom/*.cdx.json') != ''
+        with:
+          name: sbom-${{ env.NAME }}
+          path: sbom/*.cdx.json
+          retention-days: 30
+
+      - name: Upload to code scanning
+        if: always() && hashFiles('results/*.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results

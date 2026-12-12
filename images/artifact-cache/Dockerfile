@@ -21,8 +21,11 @@ ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts AS build
 USER ContainerAdministrator
 
+# The Go zip is checked against go.dev's published SHA-256 before it is unpacked (SEC-0001); bump both together. The
+# Go modules xcaddy fetches are checked by go.sum and the Go checksum database.
 ENV \
     GO_VERSION=1.27.3 \
+    GO_SHA256=f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff \
     XCADDY_VERSION=v0.4.7 \
     CADDY_VERSION=v2.11.9 \
     CACHE_HANDLER_VERSION=v0.17.0 \
@@ -33,6 +36,7 @@ SHELL ["pwsh", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'S
 # Build Caddy with the cache handler and the filesystem storage in one layer, then delete the Go tree.
 RUN New-Item -ItemType Directory -Force C:\build, C:\out | Out-Null; \
     curl.exe -fL -o C:\build\go.zip https://go.dev/dl/go$env:GO_VERSION.windows-amd64.zip; \
+    if ((Get-FileHash C:\build\go.zip -Algorithm SHA256).Hash -ne $env:GO_SHA256) { throw 'go.zip does not match GO_SHA256' }; \
     tar.exe -xf C:\build\go.zip -C C:\build; if ($LASTEXITCODE) { throw ('tar failed: ' + $LASTEXITCODE) }; \
     $env:PATH = 'C:\build\go\bin;C:\build\gopath\bin;' + $env:PATH; \
     $env:GOPATH = 'C:\build\gopath'; $env:GOCACHE = 'C:\build\gocache'; $env:CGO_ENABLED = '0'; \

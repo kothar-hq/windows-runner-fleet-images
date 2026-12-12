@@ -17,11 +17,17 @@ ARG WINDOWS_VERSION=2025
 ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts
 FROM ${BASE_IMAGE}
 
+# Each download is checked against its SHA-256 before it is unpacked (SEC-0001). The runner's and MinGit's are the
+# release assets' digests on GitHub; download.docker.com publishes none, so docker's is the zip's own, recorded when it
+# was pinned. Bump a version and its SHA-256 together; .github/workflows/scan-binaries.yml checks the same hashes.
 ENV \
     RUNNER_VERSION=2.338.2 \
+    RUNNER_SHA256=a1f17aa987fc8158bc7521d284912267a0d01b7c2c4684b33c86783b5e8221cc \
     DOCKER_VERSION=29.9.3 \
+    DOCKER_SHA256=7c4ff7bbb31579046cd34dd8b91f7cbd3ab3482a1a85330170be726ef792d751 \
     MINGIT_VERSION=2.56.0.4 \
     MINGIT_TAG=v2.56.0.windows.4 \
+    MINGIT_SHA256=c4f27d9356ef471dd9fea1f89e5c176cfff7c85b29912a00f3cc7fb59197a39f \
     RUNNER_DIR="C:\\actions-runner" \
     PWSH_DIR="C:\\Program Files\\PowerShell\\7" \
     DOCKER_DIR="C:\\Program Files\\docker" \
@@ -37,6 +43,7 @@ RUN copy "%PWSH_DIR%\pwsh.exe" "%PWSH_DIR%\powershell.exe"
 
 # Docker CLI only. The zip also contains dockerd.exe, which we don't need.
 RUN curl -fLo docker.zip https://download.docker.com/win/static/stable/x86_64/docker-%DOCKER_VERSION%.zip && \
+    pwsh -NoLogo -NoProfile -Command "if ((Get-FileHash docker.zip -Algorithm SHA256).Hash -ne $env:DOCKER_SHA256) { throw 'docker.zip does not match DOCKER_SHA256' }" && \
     tar -xf docker.zip -C "%ProgramFiles%" docker/docker.exe && \
     del docker.zip
 
@@ -46,12 +53,14 @@ RUN curl -fLo docker.zip https://download.docker.com/win/static/stable/x86_64/do
 # The busybox flavour, because git submodule (which checkout always calls) is a shell script and plain MinGit has no sh.
 RUN mkdir "%MINGIT_DIR%" && \
     curl -fLo mingit.zip https://github.com/git-for-windows/git/releases/download/%MINGIT_TAG%/MinGit-%MINGIT_VERSION%-busybox-64-bit.zip && \
+    pwsh -NoLogo -NoProfile -Command "if ((Get-FileHash mingit.zip -Algorithm SHA256).Hash -ne $env:MINGIT_SHA256) { throw 'mingit.zip does not match MINGIT_SHA256' }" && \
     tar -xf mingit.zip -C "%MINGIT_DIR%" && \
     del mingit.zip
 
 # The runner itself. It is self-contained .NET, so nano server can run it.
 RUN mkdir "%RUNNER_DIR%" && \
     curl -fLo runner.zip https://github.com/actions/runner/releases/download/v%RUNNER_VERSION%/actions-runner-win-x64-%RUNNER_VERSION%.zip && \
+    pwsh -NoLogo -NoProfile -Command "if ((Get-FileHash runner.zip -Algorithm SHA256).Hash -ne $env:RUNNER_SHA256) { throw 'runner.zip does not match RUNNER_SHA256' }" && \
     tar -xf runner.zip -C "%RUNNER_DIR%" && \
     del runner.zip
 
