@@ -4,3 +4,13 @@
 *.yaml text eol=lf
 *.json text eol=lf
 *.toml text eol=lf
+Dockerfile text eol=lf
+Caddyfile text eol=lf
+# Windows batch and PowerShell files keep CRLF, as in windows-nano-demos, where the images came from
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.psd1 text eol=crlf
+# The artifact cache's test fixtures are cache entries, byte for byte
+images/artifact-cache/fixtures/** -text

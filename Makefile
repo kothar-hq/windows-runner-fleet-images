@@ -9,7 +9,8 @@ lint-md-fix:
 	npx -y markdownlint-cli@0.50.0 --dot --fix '**/*.md'
 
 adr-validate:
-	python3 scripts/validate-adrs.py
+	pwsh -NoProfile -File scripts/Test-Adr.ps1
 
 test:
-	@echo "No tests configured; add language-specific test targets."
+	pwsh -NoProfile -Command "Invoke-Pester -Path ./tests -CI"
+
