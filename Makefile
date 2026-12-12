@@ -12,5 +12,5 @@ adr-validate:
 	pwsh -NoProfile -File scripts/Test-Adr.ps1
 
 test:
-	pwsh -NoProfile -Command "Invoke-Pester -Path ./tests -CI"
+	pwsh -NoProfile -File scripts/Invoke-Tests.ps1
 
