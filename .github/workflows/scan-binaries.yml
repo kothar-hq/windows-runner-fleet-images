@@ -113,8 +113,10 @@ jobs:
           path: sbom/*.cdx.json
           retention-days: 14
 
+      # Not on pull requests while the scan is report-only there (SEC-0001): code scanning would fail the pull request on
+      # what it already reports in the summary. main, the schedule and manual runs upload.
       - name: Upload to code scanning
-        if: always() && hashFiles('results/*.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always() && hashFiles('results/*.sarif') != '' && github.event_name != 'pull_request'
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: results
