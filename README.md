@@ -1,65 +1,25 @@
-# kothar-hq template
+# RunnerFleet.psm1
 
-Claude-first, multi-agent GitHub repository template for kothar-hq projects.
+Windows powershell module for managing fleets of window nano container build images with a http cache.
 
-## What this template includes
+## Getting Started
 
-- Markdown linting with markdownlint-cli and CI enforcement
-- Categorized ADRs with governance validation
-- Planning, workflow, ADR, markdown, and code-review agents
-- Small, composable skills for linting, ADRs, issues, and skill authoring
-- Issue and PR templates with ADR/test/risk checklists
-- Ad-hoc markdownlint bootstrap for existing repos
+> Install-Module -Name RunnerFleet
 
-## Quick start
+I will document this better in coming days.
 
-```sh
-make lint
-```
+## Why?
 
-Or run checks directly:
+I started building a lot of windows nano containers. Enough to start Kothar Headquarters. I didn't want to run out of minutes. I turned my laptop into a host for build agents as a results. Managing these fleets became a big deal and a bunch of powrshell scripts. It made sense to turn this into a module. I published it. I moved it to its own repo.
 
-```sh
-npx -y markdownlint-cli@0.50.0 --dot '**/*.md'
-python3 scripts/validate-adrs.py
-```
+## Am I using AI here?
 
-## Ad-hoc markdownlint adoption
+Yes, all of Kothar Headquarters makes heavy use of Claude. Especially the CI/CD. That being said, I have written nano containers, powershell modules, docker compose files, github action runners, pester tests, etc from scratch. I know what I'm doing here. Nothing in this or any other repo in this org is "magic" I couldn't explain to someone or produce myself given enough time.
 
-For an existing repo, copy:
+## Why should you use this?
 
-- `.markdownlint.json`
-- `.markdownlintignore`
-- `.github/workflows/markdown-lint.yml`
+Do you need windows build agents for your github repo? This has been pretty well battle tested on my laptop. You can decide the fleet size and agents wont run if you lack disk space. My laptop still runs out of space, but I am working on that. 
 
-Or run:
+## Future directions
 
-```sh
-bash scripts/bootstrap-markdownlint.sh
-```
-
-## Architecture Decision Records
-
-ADRs live under `docs/adr/`. Read [docs/adr/README.md](docs/adr/README.md).
-On `main`, ADRs must be `Accepted` or `Superseded`; accepted bodies are immutable
-and may only be superseded.
-
-## Plans
-
-Implementation plans live in `plans/`. Use the `planning` agent before
-multi-step work.
-
-## Agents and skills
-
-| Component | Path | Purpose |
-| --- | --- | --- |
-| `adr` | `.claude/agents/adr.md` | Create/supersede categorized ADRs |
-| `planning` | `.claude/agents/planning.md` | Write implementation plans |
-| `workflow` | `.claude/agents/workflow.md` | Issues/subissues/PR/CI coordination |
-| `markdown-reviewer` | `.claude/agents/markdown-reviewer.md` | Read-only markdown review |
-| `markdown-fixer` | `.claude/agents/markdown-fixer.md` | Fix markdownlint issues |
-| `code-reviewer` | `.claude/agents/code-reviewer.md` | Read-only code review |
-| `markdown-lint` | `.claude/skills/markdown-lint/SKILL.md` | Lint/fix markdown |
-| `adr-governance` | `.claude/skills/adr-governance/SKILL.md` | ADR lifecycle rules |
-| `github-issues` | `.claude/skills/github-issues/SKILL.md` | Issue/subissue/PR workflow |
-| `skill-authoring` | `.claude/skills/skill-authoring/SKILL.md` | Keep skills small/composable |
+Eventually you will be able to setup dockerd.exe as a service from here, create a group with read access to [VSS](https://learn.microsoft.com/en-us/windows-server/storage/file-server/volume-shadow-copy-service), and the ability to restart the docker service, and have even more.
