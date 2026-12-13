@@ -5,3 +5,4 @@ node_modules/
 dist/
 build/
 coverage/
+tools/markdownlint/node_modules/

@@ -1,0 +1,102 @@
+name: ci
+
+# Lint and tests, on GitHub-hosted runners. The image builds, which need the host's Docker engine, are separate
+# workflows on the kothar-hq organization runners (SEC-0001). No path filters, so the `ci` check can be required.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ACTIONLINT_VERSION: 1.7.12
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+  PSSCRIPTANALYZER_VERSION: 1.25.0
+  PESTER_VERSION: 5.7.1
+  # tests/Conventions.Tests.ps1 reads the workflows' YAML with it (PLT-0004)
+  POWERSHELL_YAML_VERSION: 0.4.12
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: |
+          curl -fsSL -o actionlint.tar.gz "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum --check
+          mkdir -p "${RUNNER_TEMP}/actionlint"
+          tar -xzf actionlint.tar.gz -C "${RUNNER_TEMP}/actionlint" actionlint
+          rm actionlint.tar.gz
+          "${RUNNER_TEMP}/actionlint/actionlint" -color
+      - name: PSScriptAnalyzer, with the repository's custom rules
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion $env:PSSCRIPTANALYZER_VERSION -Force -Scope CurrentUser
+          ./scripts/Invoke-ScriptAnalyzer.ps1
+
+  pester:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Pester and powershell-yaml
+        shell: pwsh
+        run: |
+          Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -SkipPublisherCheck
+          Install-PSResource powershell-yaml -Version $env:POWERSHELL_YAML_VERSION -Repository PSGallery -TrustRepository
+      # The conventions, the ADR validator, the artifact cache's parser and the runner's disk hook. The script fails
+      # below its coverage floor; that floor, not Codecov, is the gate.
+      - name: Pester, with code coverage
+        shell: pwsh
+        run: |
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION
+          ./scripts/Invoke-Tests.ps1 -Verbosity Detailed
+      # An upload failure fails the job only on main, so a Codecov outage never blocks a pull request
+      - name: Upload coverage to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
+          disable_search: true
+          flags: pester
+          fail_ci_if_error: ${{ github.ref == 'refs/heads/main' }}
+      - name: Upload test results to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: test-results.xml
+          disable_search: true
+          flags: pester
+          fail_ci_if_error: ${{ github.ref == 'refs/heads/main' }}
+
+  # The one check to require: both jobs above passed
+  ci:
+    if: always()
+    needs: [lint, pester]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the other jobs
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: ${RESULTS}"
+          for result in ${RESULTS}; do
+            [ "${result}" = success ] || exit 1
+          done

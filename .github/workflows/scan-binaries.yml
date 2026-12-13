@@ -1,0 +1,122 @@
+# Scans the binaries the runner image downloads at pinned versions: the GitHub Actions runner, the docker CLI and MinGit
+# (SEC-0001). For each it downloads the pinned file and checks its SHA-256 (scripts/Save-PinnedTool.ps1), reports any
+# .exe or .dll without ASLR or DEP (warnings: these are third-party builds), writes an SBOM with Syft, and scans it
+# with Grype. Adapted from zippy1981/windows-nano-baseimages' scan-binaries.yml.
+#
+# On main, on the schedule and by hand, a vulnerability with a fix, high or critical, fails the tool's check, and the
+# findings go to code scanning, anchored at the tool's SHA-256 pin in the Dockerfile. On a pull request it only
+# reports for now: a new scan reports before it blocks (SEC-0001). No path filters, so a green check means it ran.
+#
+# The artifact cache's caddy.exe is built from source in the image, so scan-images.yml covers it there.
+name: Scan binaries
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '11 5 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# bash -eo pipefail, so a failure inside a pipeline fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  SYFT_IMAGE: anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+
+jobs:
+  scan:
+    name: Scan ${{ matrix.tool }}
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [runner, docker, mingit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Upload the findings to code scanning
+      security-events: write
+    env:
+      TOOL: ${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download and verify the pinned ${{ matrix.tool }}
+        id: tool
+        shell: pwsh
+        run: |
+          $t = ./scripts/Save-PinnedTool.ps1 -Tool $env:TOOL -OutDirectory "$env:RUNNER_TEMP/tools" -Verbose
+          $t | Format-List | Out-String | Write-Output
+          foreach ($p in 'Version', 'Path', 'Dockerfile', 'Line', 'Cpe') { "$($p.ToLowerInvariant())=$($t.$p)" >> $env:GITHUB_OUTPUT }
+          "**$env:TOOL $($t.Version)**: $($t.Url) (SHA-256 $($t.Sha256), matches $($t.Dockerfile))" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Check exploit mitigations
+        shell: pwsh
+        env:
+          FILES: ${{ steps.tool.outputs.path }}
+        run: |
+          # Third-party files: reported, not failed, since this repository can't relink them
+          $r = ./scripts/Test-PeHardening.ps1 -Path $env:FILES -Exclude @('*')
+          $r | Where-Object Kind -EQ Native | Format-Table Name, DynamicBase, Relocations, HighEntropyVA, NxCompat, ControlFlowGuard, Signed -AutoSize | Out-String -Width 220
+          $lacking = @($r | Where-Object { -not ($_.DynamicBase -and $_.NxCompat -and ($_.Kind -ne 'Native' -or ($_.Relocations -and $_.HighEntropyVA))) })
+          "$(@($r).Count) executables and DLLs checked ($(@($r | Where-Object Kind -EQ Native).Count) native); $($lacking.Count) lack ASLR or DEP." >> $env:GITHUB_STEP_SUMMARY
+
+      # Syft catalogues what it can read from the files (.NET packages in the runner, Go modules in the docker CLI). The
+      # tool itself is added with its NVD name where it has one.
+      - name: Write the SBOM with Syft
+        env:
+          FILES: ${{ steps.tool.outputs.path }}
+          VERSION: ${{ steps.tool.outputs.version }}
+          CPE: ${{ steps.tool.outputs.cpe }}
+        run: |
+          # Syft runs as the runner user; the image's /tmp isn't writable by it, so a host folder stands in
+          mkdir -p sbom "${RUNNER_TEMP}/syft-tmp"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "${RUNNER_TEMP}/syft-tmp:/tmp" \
+            --volume "${FILES}:/scan:ro" --volume "${PWD}/sbom:/out" \
+            "${SYFT_IMAGE}" dir:/scan --source-name "${TOOL}" --source-version "${VERSION}" \
+            --output cyclonedx-json=/out/syft.cdx.json
+          jq --arg n "${TOOL}" --arg v "${VERSION}" --arg c "${CPE}" '
+            if $c == "" then . else
+              .components += [{type: "application", "bom-ref": "pin:\($n)@\($v)", name: $n, version: $v, cpe: $c}]
+            end' sbom/syft.cdx.json >"sbom/${TOOL}.cdx.json"
+          rm sbom/syft.cdx.json
+          echo "$(jq '.components | length' "sbom/${TOOL}.cdx.json") components in the SBOM"
+
+      - name: Scan for known vulnerabilities
+        env:
+          VERSION: ${{ steps.tool.outputs.version }}
+          DOCKERFILE: ${{ steps.tool.outputs.dockerfile }}
+          LINE: ${{ steps.tool.outputs.line }}
+          # Report-only on pull requests for now; main, the schedule and manual runs fail on a high finding
+          FAIL_ON: ${{ github.event_name == 'pull_request' && 'none' || 'high' }}
+        run: |
+          fail=()
+          if [[ ${FAIL_ON} != none ]]; then fail=(--fail-on "${FAIL_ON}"); fi
+          scripts/scan-sbom.sh --anchor "${DOCKERFILE}:${LINE}" --category "binaries/${TOOL}" --config .grype.yaml \
+            --title "${TOOL} ${VERSION}" "${fail[@]}" "sbom/${TOOL}.cdx.json" "results/${TOOL}.sarif"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && hashFiles('sbom/*.cdx.json') != ''
+        with:
+          name: sbom-${{ matrix.tool }}
+          path: sbom/*.cdx.json
+          retention-days: 14
+
+      # Not on pull requests while the scan is report-only there (SEC-0001): code scanning would fail the pull request on
+      # what it already reports in the summary. main, the schedule and manual runs upload.
+      - name: Upload to code scanning
+        if: always() && hashFiles('results/*.sarif') != '' && github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results
