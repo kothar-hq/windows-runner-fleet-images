@@ -13,7 +13,7 @@
 #      and goes to code scanning; the base's findings are listed in the summary only.
 #
 # It reads the tags already published, not what a pull request builds, so on a pull request it only reports. Runs
-# weekly, by hand, and on every pull request (no path filters, so a green check means it ran).
+# weekly, by hand, and on pull requests that change the images, the scan script or .grype.yaml.
 name: Scan images
 
 on:
@@ -22,6 +22,11 @@ on:
   workflow_dispatch:
   workflow_call:
   pull_request:
+    paths:
+      - 'images/**'
+      - 'scripts/scan-sbom.sh'
+      - '.grype.yaml'
+      - '.github/workflows/scan-images.yml'
 
 permissions: {}
 

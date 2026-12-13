@@ -1,12 +1,19 @@
 # CodeQL analysis of the GitHub Actions workflows (the only CodeQL language in this repo: the rest is shell, PowerShell
 # and Dockerfiles, which CodeQL doesn't analyse). Looks for untrusted input reaching run steps, unsafe pull_request_target
-# and workflow_run patterns, and over-broad tokens. Results go to code scanning (SEC-0001).
+# and workflow_run patterns, and over-broad tokens. Results go to code scanning (SEC-0001). Pull requests and pushes run
+# it when a workflow changes; the weekly run catches new queries.
 name: CodeQL
 
 on:
   push:
     branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - '.github/actions/**'
   pull_request:
+    paths:
+      - '.github/workflows/**'
+      - '.github/actions/**'
   schedule:
     - cron: '43 4 * * 1'
   workflow_dispatch:
