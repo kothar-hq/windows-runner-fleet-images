@@ -1,0 +1,4 @@
+# Grype configuration for scan-binaries.yml and scan-images.yml (SEC-0001). It starts with no ignores. An ignore
+# needs a reason and the evidence for it in a comment, scoped as narrowly as Grype allows (one vulnerability, one
+# package, one path), as in zippy1981/windows-nano-baseimages. Prefer fixing the pin.
+ignore: []
