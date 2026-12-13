@@ -21,13 +21,13 @@ FROM ${BASE_IMAGE}
 # release assets' digests on GitHub; download.docker.com publishes none, so docker's is the zip's own, recorded when it
 # was pinned. Bump a version and its SHA-256 together; .github/workflows/scan-binaries.yml checks the same hashes.
 ENV \
-    RUNNER_VERSION=2.338.2 \
-    RUNNER_SHA256=a1f17aa987fc8158bc7521d284912267a0d01b7c2c4684b33c86783b5e8221cc \
+    RUNNER_VERSION=2.339.0 \
+    RUNNER_SHA256=49e22434985b55afba13e17301bdb2a67eee043f5528f65f261a6e7dda2bfded \
     DOCKER_VERSION=29.9.3 \
     DOCKER_SHA256=7c4ff7bbb31579046cd34dd8b91f7cbd3ab3482a1a85330170be726ef792d751 \
-    MINGIT_VERSION=2.56.0.4 \
-    MINGIT_TAG=v2.56.0.windows.4 \
-    MINGIT_SHA256=c4f27d9356ef471dd9fea1f89e5c176cfff7c85b29912a00f3cc7fb59197a39f \
+    MINGIT_VERSION=2.56.1.2 \
+    MINGIT_TAG=v2.56.1.windows.2 \
+    MINGIT_SHA256=5384d777e7254568dc79a137e7d04e2b6070076af399d574bff06c3f3ffa53f0 \
     RUNNER_DIR="C:\\actions-runner" \
     PWSH_DIR="C:\\Program Files\\PowerShell\\7" \
     DOCKER_DIR="C:\\Program Files\\docker" \
