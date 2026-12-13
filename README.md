@@ -1,16 +1,18 @@
 # RunnerFleet.psm1
 
-Windows powershell module for managing fleets of window nano container build images with a http cache.
+Windows images for [RunnerFleet]()https://www.powershellgallery.com/packages/RunnerFleet.
 
 ## Getting Started
 
+1. Setup docker on windows to run **Windows Containers**.
+
 > Install-Module -Name RunnerFleet
 
-I will document this better in coming days.
+Create a configuration pds1 and run the cmdlets in the modules. I will document this better in coming days.
 
 ## Why?
 
-I started building a lot of windows nano containers. Enough to start Kothar Headquarters. I didn't want to run out of minutes. I turned my laptop into a host for build agents as a results. Managing these fleets became a big deal and a bunch of powrshell scripts. It made sense to turn this into a module. I published it. I moved it to its own repo.
+I started building a lot of windows nano containers. Enough to start Kothar Headquarters. I didn't want to run out of minutes. I turned my laptop into a host for build agents as a results. Managing these fleets became a big deal and a bunch of PowerShell scripts. It made sense to turn this into a module. I published it. I moved it to its own repo. I was still running these images out of a repo of demo images. I moved them here.
 
 ## Am I using AI here?
 
@@ -18,7 +20,7 @@ Yes, all of Kothar Headquarters makes heavy use of Claude. Especially the CI/CD.
 
 ## Why should you use this?
 
-Do you need windows build agents for your github repo? This has been pretty well battle tested on my laptop. You can decide the fleet size and agents wont run if you lack disk space. My laptop still runs out of space, but I am working on that. 
+Do you need windows build agents for your github repo? This has been pretty well battle tested on my laptop. You can decide the fleet size and agents wont run if you lack disk space. My laptop still runs out of space, but I am working on that. Don't use these images directly. You can if you want, but honestly they are not special on their own for windows images with github action runner.
 
 ## Future directions
 
