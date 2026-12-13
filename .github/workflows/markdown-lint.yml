@@ -1,11 +1,24 @@
-# markdownlint over every tracked Markdown file. `markdownlint` is a required check on main, so this workflow has
-# no path filters: a required check that never starts would block the pull request.
+# markdownlint over every tracked Markdown file, when Markdown or the markdownlint setup changes. No check is required
+# on main; before making `markdownlint` one, drop the path filters, or a pull request that changes no Markdown would
+# wait for it forever.
 name: Lint Markdown
 
 on:
   push:
     branches: [main]
+    paths:
+      - '**/*.md'
+      - '.markdownlint.json'
+      - '.markdownlintignore'
+      - 'tools/markdownlint/**'
+      - '.github/workflows/markdown-lint.yml'
   pull_request:
+    paths:
+      - '**/*.md'
+      - '.markdownlint.json'
+      - '.markdownlintignore'
+      - 'tools/markdownlint/**'
+      - '.github/workflows/markdown-lint.yml'
   workflow_dispatch:
 
 permissions:

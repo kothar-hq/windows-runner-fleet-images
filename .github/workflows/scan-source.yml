@@ -4,8 +4,8 @@
 #   gitleaks           Secrets anywhere in the git history (.gitleaks.toml allowlists known test fixtures).
 #   dependency-review  On a pull request, fails if it adds an action with a known vulnerability.
 # zizmor and gitleaks report to code scanning (Security > Code scanning) as SARIF, and fail the check on a finding.
-# The weekly run picks up actions that became known-vulnerable since the last change. No path filters, so these can
-# be made required checks.
+# The weekly run picks up actions that became known-vulnerable since the last change. No path filters: gitleaks must
+# see every change, since a secret can land in any file, README included.
 name: Scan source
 
 on:

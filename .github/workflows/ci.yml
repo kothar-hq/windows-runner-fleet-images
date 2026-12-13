@@ -1,11 +1,21 @@
 name: ci
 
 # Lint and tests, on GitHub-hosted runners. The image builds, which need the host's Docker engine, are separate
-# workflows on the kothar-hq organization runners (SEC-0001). No path filters, so the `ci` check can be required.
+# workflows on the kothar-hq organization runners (SEC-0001). It skips changes that touch only Markdown outside
+# docs/adr (the ADRs are tested here). No check is required on main; before making `ci` one, drop the path filters,
+# or a docs-only pull request would wait for it forever.
 on:
   pull_request:
+    paths:
+      - '**'
+      - '!**/*.md'
+      - 'docs/adr/**'
   push:
     branches: [main]
+    paths:
+      - '**'
+      - '!**/*.md'
+      - 'docs/adr/**'
   workflow_dispatch:
 
 permissions:

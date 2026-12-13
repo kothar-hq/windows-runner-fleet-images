@@ -5,15 +5,30 @@
 #
 # On main, on the schedule and by hand, a vulnerability with a fix, high or critical, fails the tool's check, and the
 # findings go to code scanning, anchored at the tool's SHA-256 pin in the Dockerfile. On a pull request it only
-# reports for now: a new scan reports before it blocks (SEC-0001). No path filters, so a green check means it ran.
+# reports for now: a new scan reports before it blocks (SEC-0001). Pull requests and pushes run it when the image
+# Dockerfiles, the scan scripts or .grype.yaml change; the weekly run catches newly published vulnerabilities.
 #
 # The artifact cache's caddy.exe is built from source in the image, so scan-images.yml covers it there.
 name: Scan binaries
 
 on:
   pull_request:
+    paths:
+      - 'images/**'
+      - 'scripts/Save-PinnedTool.ps1'
+      - 'scripts/Test-PeHardening.ps1'
+      - 'scripts/scan-sbom.sh'
+      - '.grype.yaml'
+      - '.github/workflows/scan-binaries.yml'
   push:
     branches: [main]
+    paths:
+      - 'images/**'
+      - 'scripts/Save-PinnedTool.ps1'
+      - 'scripts/Test-PeHardening.ps1'
+      - 'scripts/scan-sbom.sh'
+      - '.grype.yaml'
+      - '.github/workflows/scan-binaries.yml'
   schedule:
     - cron: '11 5 * * 1'
   workflow_dispatch:
