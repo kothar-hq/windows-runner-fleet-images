@@ -18,6 +18,8 @@ ENV \
     MINGIT_TAG=v2.56.1.windows.2
 RUN echo RUNNER_VERSION=not-a-pin
 '@
+    # Windows checkouts of this file have CRLF line ends; the Dockerfile's are LF
+    $script:dockerfile = $script:dockerfile -replace "`r", ''
 }
 
 Describe 'Get-PinValue' {

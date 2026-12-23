@@ -5,12 +5,12 @@ Reads and rewrites the pins in the image Dockerfiles, and parses upstream versio
 Set-StrictMode -Version Latest
 
 function Get-PinValue([string] $Text, [string] $Name) {
-    if ($Text -notmatch "(?m)^[ \t]*$([regex]::Escape($Name))=(\S+)[ \t]*\\?[ \t]*$") { throw "$Name isn't pinned" }
+    if ($Text -notmatch "(?m)^[ \t]*$([regex]::Escape($Name))=(\S+)[ \t]*\\?[ \t\r]*$") { throw "$Name isn't pinned" }
     $Matches[1]
 }
 
 function Convert-PinValue([string] $Text, [string] $Name, [string] $Value) {
-    $pattern = "(?m)^([ \t]*)$([regex]::Escape($Name))=\S+([ \t]*\\?[ \t]*)$"
+    $pattern = "(?m)^([ \t]*)$([regex]::Escape($Name))=\S+([ \t]*\\?[ \t\r]*)$"
     if (-not [regex]::IsMatch($Text, $pattern)) { throw "$Name isn't pinned" }
     [regex]::Replace($Text, $pattern, { param($m) "$($m.Groups[1].Value)$Name=$Value$($m.Groups[2].Value)" }, 'None')
 }
