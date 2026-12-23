@@ -1,0 +1,24 @@
+# The artifact cache, zippy1981/windows-nano-artifact-cache, for ltsc2025 only (PLT-0002).
+name: Artifact cache image
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    uses: ./.github/workflows/build-image.yml
+    with:
+      context: images/artifact-cache
+      image: windows-nano-artifact-cache
+      windows-versions: '["2025"]'
+      publish: ${{ github.event_name != 'pull_request' }}

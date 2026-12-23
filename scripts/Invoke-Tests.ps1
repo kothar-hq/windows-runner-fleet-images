@@ -33,7 +33,7 @@ $root = Split-Path $PSScriptRoot -Parent
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 
 $configuration = New-PesterConfiguration
-$configuration.Run.Path = @((Join-Path $root 'tests'), (Join-Path $root 'images'))
+$configuration.Run.Path = @((Join-Path $root 'tests'), (Join-Path $root 'images'), (Join-Path $root 'scripts'))
 $configuration.Run.PassThru = $true
 $configuration.Output.Verbosity = $Verbosity
 $configuration.TestResult.Enabled = $true
