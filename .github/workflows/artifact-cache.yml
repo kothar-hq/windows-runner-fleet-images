@@ -22,4 +22,3 @@ jobs:
       image: windows-nano-artifact-cache
       windows-versions: '["2025"]'
       publish: ${{ github.event_name != 'pull_request' }}
-    secrets: inherit

@@ -22,13 +22,6 @@ on:
         description: Push the tested images to Docker Hub. Only takes effect on main.
         type: boolean
         default: false
-    # Passed in by the caller with `secrets: inherit`. The job also runs in the "Docker Hub zippy1981" environment, which
-    # supplies the same names to the publish step.
-    secrets:
-      DOCKERHUB_USERNAME:
-        required: false
-      DOCKERHUB_TOKEN:
-        required: false
 
 permissions:
   contents: read
