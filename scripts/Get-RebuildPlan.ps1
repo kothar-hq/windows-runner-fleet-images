@@ -63,5 +63,5 @@ $selected = foreach ($version in ($WindowsVersion | ConvertFrom-Json)) {
     if ($rebuild) { $version }
 }
 $json = ConvertTo-Json -InputObject @($selected) -Compress
-"versions=$json" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -ErrorAction SilentlyContinue
+if ($env:GITHUB_OUTPUT) { "versions=$json" | Add-Content -LiteralPath $env:GITHUB_OUTPUT }
 $json

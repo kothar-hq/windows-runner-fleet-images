@@ -27,6 +27,11 @@ Describe 'Get-BaseTag' {
         )
     }
 
+    It 'takes a Dockerfile''s lines as they are, blank ones included' {
+        Get-BaseTag -DockerfileLine @('', 'ARG WINDOWS_VERSION=2025', '', 'ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts', '') -WindowsVersion 2025 |
+            Should -Be @('zippy1981/nanoserver-base:ltsc2025-pwshlts')
+    }
+
     It 'finds no base in a Dockerfile that builds on something else' {
         Get-BaseTag -DockerfileLine @('FROM mcr.microsoft.com/windows/nanoserver:ltsc2025') -WindowsVersion 2025 | Should -BeNullOrEmpty
     }

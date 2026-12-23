@@ -18,7 +18,7 @@ function Get-BaseTag {
     [CmdletBinding()]
     [OutputType([string[]])]
     param(
-        [Parameter(Mandatory)] [string[]] $DockerfileLine,
+        [Parameter(Mandatory)] [AllowEmptyString()] [string[]] $DockerfileLine,
         [Parameter(Mandatory)] [ValidateSet('2019', '2022', '2025')] [string] $WindowsVersion
     )
     $tags = foreach ($line in $DockerfileLine) {
