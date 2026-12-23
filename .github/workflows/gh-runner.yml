@@ -23,3 +23,4 @@ jobs:
       windows-versions: '["2019", "2022", "2025"]'
       # Only main publishes (OP-0002); a pull request or a fork's run builds and tests only
       publish: ${{ github.event_name != 'pull_request' }}
+    secrets: inherit
