@@ -72,7 +72,7 @@ jobs:
       - name: Smoke test
         # The runner is itself a container, so the smoke test uses docker run and docker cp, never bind mounts
         run: |
-          ./$env:IMAGE_CONTEXT/smoke-test.ps1 -Image $env:IMAGE
+          & "./$env:IMAGE_CONTEXT/smoke-test.ps1" -Image $env:IMAGE
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Image size
