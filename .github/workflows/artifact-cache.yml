@@ -15,10 +15,65 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  image:
+  # Every event: build and smoke-test on the organization runners
+  test:
     uses: ./.github/workflows/build-image.yml
     with:
       context: images/artifact-cache
       image: windows-nano-artifact-cache
       windows-versions: '["2025"]'
-      publish: ${{ github.event_name != 'pull_request' }}
+
+  # Main only (OP-0002), after the test passed. See gh-runner.yml's publish job.
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, windows, docker, kothar-windows]
+    timeout-minutes: 120
+    environment: Docker Hub zippy1981
+    strategy:
+      fail-fast: false
+      matrix:
+        windows-version: ['2025']
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and smoke-test
+        id: build
+        uses: ./.github/actions/build-image
+        with:
+          context: images/artifact-cache
+          image: windows-nano-artifact-cache
+          windows-version: ${{ matrix.windows-version }}
+
+      - name: Publish to Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          IMAGE: ${{ steps.build.outputs.image }}
+          WINDOWS_VERSION: ${{ matrix.windows-version }}
+          CONTEXT: images/artifact-cache
+        run: |
+          $base = (Select-String -Path "$($env:CONTEXT)/Dockerfile" -Pattern '^ARG BASE_IMAGE=(\S+)').Matches[0].Groups[1].Value
+          $base = $base -replace '\$\{WINDOWS_VERSION\}', $env:WINDOWS_VERSION
+          docker pull --quiet $base | Out-Host
+          if ($LASTEXITCODE) { throw "pulling the base $base failed: $LASTEXITCODE" }
+          $baseDigest = (docker image inspect $base --format '{{index .RepoDigests 0}}') -replace '^.*@', ''
+          ./scripts/Publish-Image.ps1 -Image $env:IMAGE -Repository 'zippy1981/windows-nano-artifact-cache' -Context $env:CONTEXT `
+            -WindowsVersion $env:WINDOWS_VERSION -Revision $env:GITHUB_SHA `
+            -RepositoryUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY" -BaseImage $base -BaseDigest $baseDigest `
+            -PushedTagsPath (Join-Path $env:RUNNER_TEMP "pushed-$($env:WINDOWS_VERSION).txt")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Cleanup
+        if: always()
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: |
+          docker ps -a --filter "ancestor=$env:IMAGE" -q | ForEach-Object { docker rm -f $_ | Out-Null }
+          docker rmi --no-prune $env:IMAGE 2>$null | Out-Null
+          $global:LASTEXITCODE = 0

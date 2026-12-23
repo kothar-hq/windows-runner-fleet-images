@@ -1,6 +1,6 @@
-# Builds, smoke-tests and (on main, when the caller asks) publishes one image, for each Windows version it's given.
-# Called by gh-runner.yml and artifact-cache.yml. It runs on the kothar-hq organization's runners, so every job has the
-# fork guard, a timeout, and starts by sweeping this repository's stale CI images (SEC-0001).
+# Builds and smoke-tests one image for each Windows version it's given (the composite action in .github/actions/build-image).
+# Called by gh-runner.yml and artifact-cache.yml, whose publish jobs rebuild and push only after these pass. It runs on the
+# kothar-hq organization's runners, so every job has the fork guard, a timeout, and cleans up its own image (SEC-0001).
 name: Build image
 
 on:
@@ -18,10 +18,6 @@ on:
         description: JSON list of Windows versions to build
         type: string
         required: true
-      publish:
-        description: Push the tested images to Docker Hub. Only takes effect on main.
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -32,18 +28,10 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, windows, docker, kothar-windows]
     timeout-minutes: 90
-    # The Docker Hub secrets live in the environment, which only main can use; other builds don't use it
-    environment: ${{ inputs.publish && github.ref == 'refs/heads/main' && 'Docker Hub zippy1981' || '' }}
     strategy:
       fail-fast: false
       matrix:
         windows-version: ${{ fromJSON(inputs.windows-versions) }}
-    env:
-      # The local tag. "wrfi-ci-" is what the stale sweep looks for, and it isn't zippy1981/, so the sweep may remove it.
-      IMAGE: wrfi-ci-${{ inputs.image }}:${{ matrix.windows-version }}-${{ github.sha }}
-      IMAGE_CONTEXT: ${{ inputs.context }}
-      IMAGE_NAME: ${{ inputs.image }}
-      MATRIX_WINDOWS_VERSION: ${{ matrix.windows-version }}
     defaults:
       run:
         shell: pwsh
@@ -52,55 +40,20 @@ jobs:
         with:
           persist-credentials: false
 
-      # Jobs that are cancelled or killed never reach their cleanup, so their images stay on the shared daemon. This
-      # removes this repository's older CI images (over 12 hours). It never touches the fleet's images or another
-      # repository's, and a failure here doesn't fail the job.
-      - name: Sweep stale CI images
-        continue-on-error: true
-        run: ./scripts/Remove-DockerArtifacts.ps1 -TagLike 'wrfi-ci-*:*' -OlderThanHours 12
-
-      - name: Build (ltsc${{ matrix.windows-version }})
-        working-directory: ${{ inputs.context }}
-        run: |
-          # No per-run labels here: they'd change the image ID every run and break layer caching. The publish step adds them.
-          # docker build is tee'd to a file, so a failure can be summarised.
-          $log = Join-Path $env:RUNNER_TEMP 'docker-build.log'
-          docker build --memory 4g --build-arg "WINDOWS_VERSION=$env:MATRIX_WINDOWS_VERSION" -t $env:IMAGE . 2>&1 |
-            ForEach-Object { "$_" } | Tee-Object -FilePath $log
-          if ($LASTEXITCODE) { throw "docker build failed: $LASTEXITCODE" }
-
-      - name: Smoke test
-        # The runner is itself a container, so the smoke test uses docker run and docker cp, never bind mounts
-        run: |
-          & "./$env:IMAGE_CONTEXT/smoke-test.ps1" -Image $env:IMAGE
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      - name: Image size
-        run: docker image ls $env:IMAGE --format '{{.Repository}}:{{.Tag}} {{.Size}}'
-
-      - name: Publish to Docker Hub
-        if: inputs.publish && github.ref == 'refs/heads/main'
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          # The base the Dockerfile built on, as the registry resolved it now: the label records its digest, so a
-          # rebuild on a newer base is recognisable (OP-0003)
-          $base = (Select-String -Path "$env:IMAGE_CONTEXT/Dockerfile" -Pattern '^ARG BASE_IMAGE=(\S+)').Matches[0].Groups[1].Value
-          $base = $base -replace '\$\{WINDOWS_VERSION\}', $env:MATRIX_WINDOWS_VERSION
-          docker pull --quiet $base | Out-Host
-          if ($LASTEXITCODE) { throw "pulling the base $base failed: $LASTEXITCODE" }
-          $baseDigest = (docker image inspect $base --format '{{index .RepoDigests 0}}') -replace '^.*@', ''
-          & ./scripts/Publish-Image.ps1 -Image $env:IMAGE -Repository "zippy1981/$env:IMAGE_NAME" -Context $env:IMAGE_CONTEXT `
-            -WindowsVersion $env:MATRIX_WINDOWS_VERSION -Revision $env:GITHUB_SHA `
-            -RepositoryUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY" -BaseImage $base -BaseDigest $baseDigest `
-            -PushedTagsPath (Join-Path $env:RUNNER_TEMP "pushed-$env:MATRIX_WINDOWS_VERSION.txt")
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build and smoke-test
+        id: build
+        uses: ./.github/actions/build-image
+        with:
+          context: ${{ inputs.context }}
+          image: ${{ inputs.image }}
+          windows-version: ${{ matrix.windows-version }}
 
       - name: Cleanup
         if: always()
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
         run: |
-          # Containers the smoke test left behind, then the CI image itself. Its failure doesn't hide the build's result.
+          # Containers the smoke test left behind, then the CI image itself. A failure here doesn't hide the build's result.
           docker ps -a --filter "ancestor=$env:IMAGE" -q | ForEach-Object { docker rm -f $_ | Out-Null }
           docker rmi --no-prune $env:IMAGE 2>$null | Out-Null
           $global:LASTEXITCODE = 0
