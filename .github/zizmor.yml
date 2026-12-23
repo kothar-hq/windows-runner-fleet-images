@@ -1,0 +1,6 @@
+# zizmor configuration (SEC-0001). Disable a rule only with a reason.
+rules:
+  # It suggests `uses: $/.github/workflows/...` for the callers of the shared workflow. actionlint 1.7.x rejects that
+  # syntax, and the callers here use the `./` path. Revisit when actionlint supports it.
+  self-repository:
+    disable: true
