@@ -1,0 +1,5 @@
+# Self-hosted runner labels this repository uses. actionlint rejects a runs-on label it does not know.
+self-hosted-runner:
+  labels:
+    - docker
+    - kothar-windows
