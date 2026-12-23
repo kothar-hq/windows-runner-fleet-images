@@ -1,0 +1,69 @@
+# Builds one Windows version of an image and runs its smoke test. The build-and-test job and the publish job both use it,
+# so a published image is the one that was tested. The local tag is in the output. Cleanup is each job's own step, since
+# the publish job still needs the image after this action returns.
+name: Build and smoke-test an image
+description: Sweeps this repository's stale CI images, builds one Windows version of an image and runs its smoke test.
+
+inputs:
+  context:
+    description: Image folder, which is the docker build context and holds smoke-test.ps1
+    required: true
+  image:
+    description: Published repository name, for example windows-nano-gh-runner
+    required: true
+  windows-version:
+    description: 2019, 2022 or 2025
+    required: true
+
+outputs:
+  image:
+    description: The local tag the image was built under
+    value: ${{ steps.tag.outputs.image }}
+
+runs:
+  using: composite
+  steps:
+    # Jobs that are cancelled or killed never reach their cleanup, so their images stay on the shared daemon. This removes
+    # this repository's older CI images (over 12 hours). It never touches the fleet's images or another repository's, and a
+    # failure here doesn't fail the job.
+    - name: Sweep stale CI images
+      shell: pwsh
+      continue-on-error: true
+      run: ./scripts/Remove-DockerArtifacts.ps1 -TagLike 'wrfi-ci-*:*' -OlderThanHours 12
+
+    - id: tag
+      name: Name the local image
+      shell: pwsh
+      env:
+        IMAGE_NAME: ${{ inputs.image }}
+        WINDOWS_VERSION: ${{ inputs.windows-version }}
+        COMMIT: ${{ github.sha }}
+      run: |
+        "image=wrfi-ci-$($env:IMAGE_NAME):$($env:WINDOWS_VERSION)-$($env:COMMIT)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
+    - name: Build (ltsc${{ inputs.windows-version }})
+      shell: pwsh
+      working-directory: ${{ inputs.context }}
+      env:
+        IMAGE: ${{ steps.tag.outputs.image }}
+        WINDOWS_VERSION: ${{ inputs.windows-version }}
+      run: |
+        # No per-run labels here: they'd change the image ID every run and break layer caching. The publish job adds them.
+        docker build --memory 4g --build-arg "WINDOWS_VERSION=$($env:WINDOWS_VERSION)" -t $env:IMAGE . 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE) { throw "docker build failed: $LASTEXITCODE" }
+
+    - name: Smoke test
+      shell: pwsh
+      env:
+        IMAGE: ${{ steps.tag.outputs.image }}
+        IMAGE_CONTEXT: ${{ inputs.context }}
+      run: |
+        # The runner is itself a container, so the smoke test uses docker run and docker cp, never bind mounts
+        & "./$($env:IMAGE_CONTEXT)/smoke-test.ps1" -Image $env:IMAGE
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+    - name: Image size
+      shell: pwsh
+      env:
+        IMAGE: ${{ steps.tag.outputs.image }}
+      run: docker image ls $env:IMAGE --format '{{.Repository}}:{{.Tag}} {{.Size}}'
