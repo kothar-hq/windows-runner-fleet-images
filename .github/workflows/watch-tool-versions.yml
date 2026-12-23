@@ -1,0 +1,72 @@
+# Opens a pull request when the runner, MinGit, the docker CLI, Go or Caddy has a newer release than the image Dockerfiles
+# pin (scripts/Update-ToolPin.ps1, SEC-0001). The pull request's checks are started by hand (a token-created pull request
+# doesn't start workflows), so the bump is built, smoke-tested and scanned before anyone merges it.
+name: Watch tool versions
+
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only report what would change
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      # Push the bump branch, open the pull request, and start its checks
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      # The push at the end needs this checkout's credentials, and the steps after it run only this repository's scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 zizmor: ignore[artipacked]
+        with:
+          persist-credentials: true
+
+      - name: Check the pins
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          ./scripts/Update-ToolPin.ps1 -DryRun:($env:DRY_RUN -eq 'true')
+          if ($env:DRY_RUN -ne 'true') {
+            # The script's changes, if any, are left in the working tree for the next step
+            "changed=$(if (git status --porcelain) { 'true' } else { 'false' })" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          }
+
+      - name: Open the pull request
+        if: steps.check.outputs.changed == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $branch = "bump/tool-pins-$(Get-Date -Format yyyyMMdd)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --create $branch
+          git add images
+          git commit -m 'Bump the pinned tools to their newest releases' -m 'Scripted by .github/workflows/watch-tool-versions.yml (scripts/Update-ToolPin.ps1). The new SHA-256s come from upstream.'
+          git push --set-upstream origin $branch
+          $body = @'
+          The pinned tools have newer releases. `scripts/Update-ToolPin.ps1` updated their versions and SHA-256 pins from upstream (GitHub's asset digests, go.dev's index, or the download itself where upstream publishes none). Caddy's version moves without a hash, as the pin has none.
+
+          Checks on this branch were started by hand, since a token-created pull request doesn't start them. Each image is built, smoke-tested and scanned before merging.
+          '@
+          gh pr create --base main --head $branch --title 'Bump the pinned tools to their newest releases' --body $body
+          gh workflow run ci.yml --ref $branch
+          gh workflow run gh-runner.yml --ref $branch
+          gh workflow run artifact-cache.yml --ref $branch
