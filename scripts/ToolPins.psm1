@@ -5,12 +5,12 @@ Reads and rewrites the pins in the image Dockerfiles, and parses upstream versio
 Set-StrictMode -Version Latest
 
 function Get-PinValue([string] $Text, [string] $Name) {
-    if ($Text -notmatch "(?m)^\s*$([regex]::Escape($Name))=(\S+?)\s*\\?\s*$") { throw "$Name isn't pinned" }
+    if ($Text -notmatch "(?m)^[ \t]*$([regex]::Escape($Name))=(\S+)[ \t]*\\?[ \t]*$") { throw "$Name isn't pinned" }
     $Matches[1]
 }
 
-function Set-PinValue([string] $Text, [string] $Name, [string] $Value) {
-    $pattern = "(?m)^(\s*)$([regex]::Escape($Name))=\S+(\s*\\?\s*)$"
+function Convert-PinValue([string] $Text, [string] $Name, [string] $Value) {
+    $pattern = "(?m)^([ \t]*)$([regex]::Escape($Name))=\S+([ \t]*\\?[ \t]*)$"
     if (-not [regex]::IsMatch($Text, $pattern)) { throw "$Name isn't pinned" }
     [regex]::Replace($Text, $pattern, { param($m) "$($m.Groups[1].Value)$Name=$Value$($m.Groups[2].Value)" }, 'None')
 }
@@ -28,4 +28,4 @@ function Get-NewestDockerVersion([string] $IndexHtml) {
     ($versions | Sort-Object -Descending | Select-Object -First 1).ToString()
 }
 
-Export-ModuleMember -Function Get-PinValue, Set-PinValue, Get-MinGitVersionFromTag, Get-NewestDockerVersion
+Export-ModuleMember -Function Get-PinValue, Convert-PinValue, Get-MinGitVersionFromTag, Get-NewestDockerVersion

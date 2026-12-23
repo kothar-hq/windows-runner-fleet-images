@@ -35,21 +35,21 @@ Describe 'Get-PinValue' {
     }
 }
 
-Describe 'Set-PinValue' {
+Describe 'Convert-PinValue' {
     It 'rewrites the value and keeps the line continuation' {
-        $new = Set-PinValue $script:dockerfile 'RUNNER_VERSION' '2.340.0'
+        $new = Convert-PinValue $script:dockerfile 'RUNNER_VERSION' '2.340.0'
         $new | Should -Match '(?m)^    RUNNER_VERSION=2\.340\.0 \\$'
         Get-PinValue $new 'RUNNER_VERSION' | Should -Be '2.340.0'
     }
 
     It 'leaves the other lines, and a RUN line that mentions the pin, alone' {
-        $new = Set-PinValue $script:dockerfile 'RUNNER_VERSION' '2.340.0'
+        $new = Convert-PinValue $script:dockerfile 'RUNNER_VERSION' '2.340.0'
         $new | Should -Match '(?m)^RUN echo RUNNER_VERSION=not-a-pin$'
         $new | Should -Match '(?m)^    DOCKER_VERSION=29\.9\.3 \\$'
     }
 
     It 'fails for a pin the Dockerfile doesn''t have' {
-        { Set-PinValue $script:dockerfile 'GO_VERSION' '1.27.5' } | Should -Throw "*GO_VERSION isn't pinned*"
+        { Convert-PinValue $script:dockerfile 'GO_VERSION' '1.27.5' } | Should -Throw "*GO_VERSION isn't pinned*"
     }
 }
 

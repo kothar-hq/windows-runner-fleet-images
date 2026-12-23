@@ -67,7 +67,7 @@ $runnerTag = Get-GitHubLatestTag 'actions/runner'
 $runnerVersion = $runnerTag -replace '^v', ''
 if ($runnerVersion -ne (Get-PinValue $runnerText 'RUNNER_VERSION')) {
     $sha = Get-GitHubAssetDigest 'actions/runner' $runnerTag "actions-runner-win-x64-$runnerVersion.zip"
-    $runnerText = Set-PinValue (Set-PinValue $runnerText 'RUNNER_VERSION' $runnerVersion) 'RUNNER_SHA256' $sha
+    $runnerText = Convert-PinValue (Convert-PinValue $runnerText 'RUNNER_VERSION' $runnerVersion) 'RUNNER_SHA256' $sha
     $changes.Add("RUNNER_VERSION $runnerVersion")
 }
 
@@ -76,9 +76,9 @@ $gitTag = Get-GitHubLatestTag 'git-for-windows/git'
 $minGitVersion = Get-MinGitVersionFromTag $gitTag
 if ($minGitVersion -ne (Get-PinValue $runnerText 'MINGIT_VERSION')) {
     $sha = Get-GitHubAssetDigest 'git-for-windows/git' $gitTag "MinGit-$minGitVersion-busybox-64-bit.zip"
-    $runnerText = Set-PinValue $runnerText 'MINGIT_VERSION' $minGitVersion
-    $runnerText = Set-PinValue $runnerText 'MINGIT_TAG' $gitTag
-    $runnerText = Set-PinValue $runnerText 'MINGIT_SHA256' $sha
+    $runnerText = Convert-PinValue $runnerText 'MINGIT_VERSION' $minGitVersion
+    $runnerText = Convert-PinValue $runnerText 'MINGIT_TAG' $gitTag
+    $runnerText = Convert-PinValue $runnerText 'MINGIT_SHA256' $sha
     $changes.Add("MINGIT_VERSION $minGitVersion")
 }
 
@@ -87,21 +87,21 @@ $dockerIndex = (Invoke-WebRequest -Uri 'https://download.docker.com/win/static/s
 $dockerVersion = Get-NewestDockerVersion $dockerIndex
 if ($dockerVersion -ne (Get-PinValue $runnerText 'DOCKER_VERSION')) {
     $sha = Get-FileSha256 "https://download.docker.com/win/static/stable/x86_64/docker-$dockerVersion.zip"
-    $runnerText = Set-PinValue (Set-PinValue $runnerText 'DOCKER_VERSION' $dockerVersion) 'DOCKER_SHA256' $sha
+    $runnerText = Convert-PinValue (Convert-PinValue $runnerText 'DOCKER_VERSION' $dockerVersion) 'DOCKER_SHA256' $sha
     $changes.Add("DOCKER_VERSION $dockerVersion")
 }
 
 # Go, for the artifact cache's build: go.dev publishes each zip's SHA-256
 $go = Get-GoRelease
 if ($go.Version -ne (Get-PinValue $cacheText 'GO_VERSION')) {
-    $cacheText = Set-PinValue (Set-PinValue $cacheText 'GO_VERSION' $go.Version) 'GO_SHA256' $go.Sha256
+    $cacheText = Convert-PinValue (Convert-PinValue $cacheText 'GO_VERSION' $go.Version) 'GO_SHA256' $go.Sha256
     $changes.Add("GO_VERSION $($go.Version)")
 }
 
 # Caddy: its version moves; its source is built and scanned in the image, and no archive hash is pinned
 $caddyTag = Get-GitHubLatestTag 'caddyserver/caddy'
 if ($caddyTag -ne (Get-PinValue $cacheText 'CADDY_VERSION')) {
-    $cacheText = Set-PinValue $cacheText 'CADDY_VERSION' $caddyTag
+    $cacheText = Convert-PinValue $cacheText 'CADDY_VERSION' $caddyTag
     $changes.Add("CADDY_VERSION $caddyTag")
 }
 
