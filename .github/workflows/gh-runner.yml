@@ -6,6 +6,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # A base was published (baseimages' notify-dependents), naming the tags it pushed; and a daily check, for a dispatch
+  # that was missed (OP-0003). The plan job decides which versions to rebuild.
+  repository_dispatch:
+    types: [nanoserver-base-published]
+  schedule:
+    - cron: '17 7 * * *'
 
 permissions:
   contents: read
@@ -15,18 +21,42 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Every event: build and smoke-test each Windows version on the organization runners
+  # Which versions to build this run (OP-0003): every version for a push, a pull request or a manual run; on a base
+  # dispatch, the versions whose base tag was pushed and whose base digest moved; on the daily check, the ones whose
+  # base moved. Runs on hosted Linux: it only reads the registry.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      versions: ${{ steps.plan.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        shell: pwsh
+        env:
+          EVENT: ${{ github.event_name }}
+          DISPATCHED_TAG: ${{ github.event.client_payload.tags }}
+        run: |
+          $reason = switch ($env:EVENT) { 'repository_dispatch' { 'dispatch' } 'schedule' { 'schedule' } default { 'all' } }
+          ./scripts/Get-RebuildPlan.ps1 -Reason $reason -Repository zippy1981/windows-nano-gh-runner -Context images/gh-runner `
+            -WindowsVersion '["2019", "2022", "2025"]' -DispatchedTag $env:DISPATCHED_TAG
+
+  # Every version the plan names: build and smoke-test on the organization runners
   test:
+    needs: plan
+    if: needs.plan.outputs.versions != '[]'
     uses: ./.github/workflows/build-image.yml
     with:
       context: images/gh-runner
       image: windows-nano-gh-runner
-      windows-versions: '["2019", "2022", "2025"]'
+      windows-versions: ${{ needs.plan.outputs.versions }}
 
   # Main only (OP-0002), after every version passed. The job is in the "Docker Hub zippy1981" environment, which holds the
   # secrets and only protected branches can use. It rebuilds and smoke-tests each version, then pushes the tested image.
   publish:
-    needs: test
+    needs: [plan, test]
     if: github.ref == 'refs/heads/main' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, windows, docker, kothar-windows]
     timeout-minutes: 120
@@ -34,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        windows-version: ['2019', '2022', '2025']
+        windows-version: ${{ fromJSON(needs.plan.outputs.versions) }}
     defaults:
       run:
         shell: pwsh
