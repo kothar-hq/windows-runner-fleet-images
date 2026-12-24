@@ -1,0 +1,60 @@
+# Keeps both images' Docker Hub short descriptions, categories and overviews in step with their Dockerfiles and READMEs
+# (scripts/Publish-DockerHubDocs.ps1). A pull request checks the text without credentials, so broken documentation fails
+# before it's merged; main updates the repositories, in the "Docker Hub zippy1981" environment that holds the secrets.
+name: Docker Hub docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'images/**/README.md'
+      - 'images/**/Dockerfile'
+      - 'scripts/Publish-DockerHubDocs.ps1'
+      - '.github/workflows/dockerhub-docs.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'images/**/README.md'
+      - 'images/**/Dockerfile'
+      - 'scripts/Publish-DockerHubDocs.ps1'
+      - '.github/workflows/dockerhub-docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { context: images/gh-runner, repository: zippy1981/windows-nano-gh-runner }
+          - { context: images/artifact-cache, repository: zippy1981/windows-nano-artifact-cache }
+    # Only main reaches the secrets. A pull request checks the text with -WhatIf, which needs none.
+    environment: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'Docker Hub zippy1981' || '' }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the documentation (no credentials)
+        if: github.event_name == 'pull_request'
+        run: ./scripts/Publish-DockerHubDocs.ps1 -Context $env:CONTEXT -Repository $env:REPOSITORY -Revision $env:GITHUB_SHA -WhatIf
+        env:
+          CONTEXT: ${{ matrix.context }}
+          REPOSITORY: ${{ matrix.repository }}
+
+      - name: Update the Docker Hub documentation
+        if: github.event_name != 'pull_request'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          CONTEXT: ${{ matrix.context }}
+          REPOSITORY: ${{ matrix.repository }}
+        run: ./scripts/Publish-DockerHubDocs.ps1 -Context $env:CONTEXT -Repository $env:REPOSITORY -Revision $env:GITHUB_SHA
