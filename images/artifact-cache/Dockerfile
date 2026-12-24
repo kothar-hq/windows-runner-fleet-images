@@ -24,8 +24,8 @@ USER ContainerAdministrator
 # The Go zip is checked against go.dev's published SHA-256 before it is unpacked (SEC-0001); bump both together. The
 # Go modules xcaddy fetches are checked by go.sum and the Go checksum database.
 ENV \
-    GO_VERSION=1.27.3 \
-    GO_SHA256=f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff \
+    GO_VERSION=1.27.5 \
+    GO_SHA256=d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847 \
     XCADDY_VERSION=v0.4.7 \
     CADDY_VERSION=v2.11.9 \
     CACHE_HANDLER_VERSION=v0.17.0 \
