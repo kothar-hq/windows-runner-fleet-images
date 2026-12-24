@@ -34,36 +34,41 @@ Describe 'Publish-DockerHubDocs.ps1 on this repository''s images' {
 
 Describe 'Publish-DockerHubDocs.ps1 refuses documentation Docker Hub can''t show' {
     BeforeAll {
-        function New-ImageFolder([string] $Header, [string] $Readme = '# Readme') {
-            $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+        # Folders under the repository, so the script's -Context is relative to its root on any drive
+        $script:fixtureRoot = Join-Path 'tests' ".docs-fixtures-$([guid]::NewGuid().ToString('n'))"
+        function Get-ImageFolder([string] $Header, [string] $Readme = '# Readme') {
+            $dir = Join-Path $script:root $script:fixtureRoot ([guid]::NewGuid().ToString('n'))
             New-Item -ItemType Directory -Path $dir | Out-Null
             Set-Content -LiteralPath (Join-Path $dir 'Dockerfile') -Value $Header
             Set-Content -LiteralPath (Join-Path $dir 'README.md') -Value $Readme
-            # The script takes -Context relative to the repository root
-            [IO.Path]::GetRelativePath($script:root, $dir) -replace '\\', '/'
+            (Join-Path $script:fixtureRoot (Split-Path $dir -Leaf)) -replace '\\', '/'
         }
     }
 
+    AfterAll {
+        Remove-Item -LiteralPath (Join-Path $script:root $script:fixtureRoot) -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
     It 'needs a header that starts with the image''s description' {
-        $ctx = New-ImageFolder "FROM scratch`n# Docker Hub categories: developer-tools"
+        $ctx = Get-ImageFolder "FROM scratch`n# Docker Hub categories: developer-tools"
         { & $script:docs -Context $ctx -Repository 'zippy1981/x' -WhatIf } | Should -Throw "*must start with*"
     }
 
     It 'needs a categories line' {
-        $ctx = New-ImageFolder "# x: A short description"
+        $ctx = Get-ImageFolder "# x: A short description"
         { & $script:docs -Context $ctx -Repository 'zippy1981/x' -WhatIf } | Should -Throw "*needs '# Docker Hub categories*"
     }
 
     It 'needs a README, which becomes the overview' {
-        $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+        $dir = Join-Path $script:root $script:fixtureRoot ([guid]::NewGuid().ToString('n'))
         New-Item -ItemType Directory -Path $dir | Out-Null
         Set-Content -LiteralPath (Join-Path $dir 'Dockerfile') -Value "# x: A short description`n# Docker Hub categories: developer-tools"
-        $ctx = [IO.Path]::GetRelativePath($script:root, $dir) -replace '\\', '/'
+        $ctx = (Join-Path $script:fixtureRoot (Split-Path $dir -Leaf)) -replace '\\', '/'
         { & $script:docs -Context $ctx -Repository 'zippy1981/x' -WhatIf } | Should -Throw "*README.md is missing*"
     }
 
     It 'rejects a category that isn''t a slug' {
-        $ctx = New-ImageFolder "# x: A short description`n# Docker Hub categories: Not A Slug"
+        $ctx = Get-ImageFolder "# x: A short description`n# Docker Hub categories: Not A Slug"
         { & $script:docs -Context $ctx -Repository 'zippy1981/x' -WhatIf } | Should -Throw "*must be 1 to 3 slugs*"
     }
 }
