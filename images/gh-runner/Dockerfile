@@ -21,10 +21,10 @@ FROM ${BASE_IMAGE}
 # release assets' digests on GitHub; download.docker.com publishes none, so docker's is the zip's own, recorded when it
 # was pinned. Bump a version and its SHA-256 together; .github/workflows/scan-binaries.yml checks the same hashes.
 ENV \
-    RUNNER_VERSION=2.339.0 \
-    RUNNER_SHA256=49e22434985b55afba13e17301bdb2a67eee043f5528f65f261a6e7dda2bfded \
-    DOCKER_VERSION=29.9.3 \
-    DOCKER_SHA256=7c4ff7bbb31579046cd34dd8b91f7cbd3ab3482a1a85330170be726ef792d751 \
+    RUNNER_VERSION=2.339.1 \
+    RUNNER_SHA256=f9db00513c1fd98332b2a58c3a4ddc9598074e90f729f465c71a3057048ec54d \
+    DOCKER_VERSION=29.10.2 \
+    DOCKER_SHA256=3438bfa948dbdc580c02d2f8679589a3ff18876192ee5ec999275b27a67b54bf \
     MINGIT_VERSION=2.56.1.2 \
     MINGIT_TAG=v2.56.1.windows.2 \
     MINGIT_SHA256=5384d777e7254568dc79a137e7d04e2b6070076af399d574bff06c3f3ffa53f0 \
