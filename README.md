@@ -28,11 +28,11 @@ RunnerFleet starts the runner image with these settings; another tool can do the
 ## Development
 
 ```sh
-make lint   # markdownlint and the ADR validator (scripts/Test-Adr.ps1)
+make lint   # markdownlint
 make test   # Pester, with code coverage (scripts/Invoke-Tests.ps1)
 ```
 
-The repository uses PowerShell only ([PLT-0004](docs/adr/platform/PLT-0004-the-repository-uses-powershell-only.md)). Decisions are in [`docs/adr/`](docs/adr/README.md).
+The repository uses PowerShell only ([PLT-0004](docs/adr/platform/PLT-0004-the-repository-uses-powershell-only.md)). Decisions are in [`docs/adr/`](docs/adr/README.md), checked by the shared [adr-governance](https://github.com/kothar-hq/adr-governance) action; `make adr-validate` runs it from a clone next to this repository.
 
 ## Getting Started
 
