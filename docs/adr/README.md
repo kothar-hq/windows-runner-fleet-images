@@ -37,6 +37,7 @@ ADRs capture significant decisions. They explain why, not just what.
 | Platform | [PLT-0003](platform/PLT-0003-a-runner-container-can-run-several-runners.md) | A runner container can run several runners | Accepted | 2026-12-12 |
 | Platform | [PLT-0004](platform/PLT-0004-the-repository-uses-powershell-only.md) | The repository uses PowerShell only | Accepted | 2026-12-12 |
 | Security | [SEC-0001](security/SEC-0001-security-model.md) | Security model | Accepted | 2026-12-12 |
+| Operational | [OP-9999](operational/OP-9999-throwaway-proof.md) | Throwaway proof | Proposed | 2027-01-01 |
 
 ## History
 
