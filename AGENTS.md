@@ -16,8 +16,8 @@ in sync with `.claude/`.
 
 - Plan before non-trivial work; write plans under `plans/`.
 - Significant decisions require ADRs under `docs/adr/`.
-- ADRs on `main` are immutable except supersession metadata (`Status`,
-  `Superseded by`) and only when moving to `Superseded`.
+- ADRs on `main` are immutable except their `Status` (only to `Superseded`),
+  `Superseded by` and `Amended by` lines.
 - Markdown must pass markdownlint with repo config; do not disable rules to pass.
 - No secrets in code, logs, or commits.
 - Never run destructive infra commands (`terraform apply/destroy`, publish,

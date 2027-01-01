@@ -4,6 +4,7 @@
 **Status:** Accepted
 **Supersedes:** —
 **Superseded by:** —
+**Amended by:** [OP-0004](../operational/OP-0004-the-shared-adr-governance-action-checks-adrs.md), as to the ADR validator
 
 ## Context
 

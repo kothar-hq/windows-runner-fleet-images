@@ -15,11 +15,14 @@ ADRs capture significant decisions. They explain why, not just what.
 
 1. Number sequentially within category: `OP-0001-kebab-title.md`.
 2. Lifecycle: `Proposed` -> `Accepted` -> `Superseded`.
-3. On `main`, ADR status must be `Accepted` or `Superseded`.
+3. On `main`, ADR status must be `Accepted` or `Superseded`. CI fails a pull request into `main` that has a
+   `Proposed` ADR, so accept it before merging.
 4. Accepted ADR bodies are immutable. To reverse, create a new ADR and mark the old
-   one `Superseded by [NEW-ID](...)`; only `Status` and `Superseded by` change.
+   one `Superseded`, with a `Superseded by` line that links the new one. If only part of it changed, it stays
+   `Accepted` and gets an `**Amended by:** [NEW-ID](...)` line. Nothing else in it may change.
 5. Every ADR has `**Date:** YYYY-MM-DD`.
 6. Update this index in the same change as ADR additions/status changes.
+7. The [adr-governance](https://github.com/kothar-hq/adr-governance) action enforces these rules in CI.
 
 ## Index
 
@@ -28,6 +31,7 @@ ADRs capture significant decisions. They explain why, not just what.
 | Operational | [OP-0001](operational/OP-0001-record-architecture-decisions.md) | Record architecture decisions | Accepted | 2026-11-25 |
 | Operational | [OP-0002](operational/OP-0002-publishing-and-tags.md) | Publishing and tags | Accepted | 2026-12-12 |
 | Operational | [OP-0003](operational/OP-0003-a-new-base-image-rebuilds-the-images-built-on-its-tag.md) | A new base image rebuilds the images built on its tag | Accepted | 2026-12-12 |
+| Operational | [OP-0004](operational/OP-0004-the-shared-adr-governance-action-checks-adrs.md) | The shared adr-governance action checks the ADRs | Accepted | 2027-01-01 |
 | Platform | [PLT-0001](platform/PLT-0001-images-build-on-zippy1981-nanoserver-base.md) | Images build on zippy1981/nanoserver-base | Accepted | 2026-12-12 |
 | Platform | [PLT-0002](platform/PLT-0002-the-artifact-cache-is-caddy-on-ltsc2025.md) | The artifact cache is Caddy on ltsc2025 | Accepted | 2026-12-12 |
 | Platform | [PLT-0003](platform/PLT-0003-a-runner-container-can-run-several-runners.md) | A runner container can run several runners | Accepted | 2026-12-12 |
