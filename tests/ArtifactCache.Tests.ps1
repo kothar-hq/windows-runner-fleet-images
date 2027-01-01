@@ -43,3 +43,23 @@ Describe 'Get-ArtifactCacheEntry.ps1 and the Dockerfile pins' {
         @(Get-ChildItem -LiteralPath (Join-Path $cache '.simplefs-index') -File -Force).Count | Should -BeGreaterOrEqual 3
     }
 }
+
+Describe 'The Caddyfile' {
+    BeforeAll {
+        $script:caddyfile = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../images/artifact-cache/Caddyfile') -Raw
+    }
+
+    # Image builds resolve these hosts to the cache, and curl then trusts only the cache's certificate. A host without a
+    # site here fails those builds with curl (35), as PHP's did when downloads.php.net went missing.
+    It 'serves <_>, which image builds resolve to the cache' -ForEach @(
+        'github.com', 'codeload.github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'
+        'raw.githubusercontent.com', 'go.dev', 'dl.google.com', 'nodejs.org', 'static.rust-lang.org', 'windows.php.net'
+        'downloads.php.net', 'getcomposer.org', 'cdn.mysql.com', 'www.farmanager.com'
+    ) {
+        $script:caddyfile | Should -Match "(?m)^$([regex]::Escape($_)) \{"
+    }
+
+    It 'caps the cache at 50 GB, less than the host drive has free' {
+        $script:caddyfile | Should -Match '(?m)^\s*directory_size 50GB\r?$'
+    }
+}
