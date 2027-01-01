@@ -139,6 +139,15 @@ Describe 'Downloads' {
 }
 
 Describe 'Workflow <Name>' -ForEach $script:workflows {
+    # Docker's ancestor filter also matches containers of images built on top of the named one. The published runner image
+    # is built on the CI image, so a cleanup that trusts the filter alone removes the live runners.
+    It 'checks a container''s own image before removing what the ancestor filter found' {
+        $text = Get-Content -LiteralPath $Path -Raw
+        $filters = [regex]::Matches($text, '--filter\s+"?ancestor=').Count
+        $checked = [regex]::Matches($text, '--filter\s+"?ancestor=[^\r\n]*\|\s*Where-Object \{ \(docker inspect \$_ --format ''\{\{\.Config\.Image\}\}''\) -eq').Count
+        $checked | Should -Be $filters
+    }
+
     BeforeAll {
         $script:jobs = @(Get-WorkflowJob $Path)
         $script:uses = @(Select-String -LiteralPath $Path -Pattern '^\s*(?:-\s*)?uses:\s*(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
