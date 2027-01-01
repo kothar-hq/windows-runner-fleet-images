@@ -67,7 +67,7 @@ jobs:
         run: |
           Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -SkipPublisherCheck
           Install-PSResource powershell-yaml -Version $env:POWERSHELL_YAML_VERSION -Repository PSGallery -TrustRepository
-      # The conventions, the artifact cache's parser and the runner's disk hook. The script fails
+      # The conventions, the ADR validator, the artifact cache's parser and the runner's disk hook. The script fails
       # below its coverage floor; that floor, not Codecov, is the gate.
       - name: Pester, with code coverage
         shell: pwsh
